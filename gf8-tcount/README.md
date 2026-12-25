@@ -39,7 +39,7 @@ Three published numbers are below 29. A reader should know what each one means.
 | Value | Where | What it means |
 |---|---|---|
 | 12 | AlphaTensor-Quantum, with gadgets [3] | Another cost model. The circuit has 6 Toffoli gates, uses extra qubits and measurements, and each Toffoli is counted as the cost of two T gates. No conflict |
-| 27 | VarTODD, one of its two families of inputs [6] | Not field multiplication. The input files of that run have *zero divisors*: two nonzero numbers whose product is 0, for example $x\cdot(1+x+x^2)=0$. This is impossible in a field. The authors have published corrected files [6]. With their other family of inputs they also get 29 |
+| 27 | VarTODD, one of its two families of inputs [6] | Not field multiplication. The input files of that run have *zero divisors*: two nonzero numbers whose product is 0, for example $x\cdot(1+x+x^2)=0$. This is impossible in a field. The first author of [6] confirmed the error, which affects all the inputs of that family, and published corrected files. With their other family of inputs they also get 29 |
 | 23 | FastTODD, table 3 of [4], peer reviewed | The same model as here, so it disagrees with this work. Not explained, see below |
 
 **About the 23.** The circuit is not public, so nobody can check it directly. This is what was done instead, in [`reported_values/`](reported_values/):

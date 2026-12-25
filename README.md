@@ -12,7 +12,7 @@ Small and precise open questions that I attacked with the help of AI tools. Each
 
 | Question | Answer | Status |
 |---|---|---|
-| [How many T gates does multiplication in GF(8) need?](gf8-tcount/) The T gate is the expensive gate of an error-corrected quantum computer | 29, for circuits of CNOT and T gates without helper qubits, measurements or Hadamard gates in the middle. 29 was known to be enough. The new part is that 28 are not: the lower bound was 20 | Computer-assisted proof, not peer reviewed. A published table reports 23, which disagrees; [what was done about it](gf8-tcount/README.md#lower-numbers-in-the-literature) |
+| [How many T gates does multiplication in GF(8) need?](gf8-tcount/) The T gate is the expensive gate of an error-corrected quantum computer | 29, for circuits of CNOT and T gates without helper qubits, measurements or Hadamard gates in the middle. 29 was known to be enough. The new part is that 28 are not: the lower bound was 20. Also new: lower bounds for every GF(2<sup>m</sup>), about 8.18m T gates for large m, with exact certificates up to the fields of the NIST curves | Computer-assisted proof, not peer reviewed. A published table reports 23, which disagrees; [what was done about it](gf8-tcount/README.md#lower-numbers-in-the-literature) |
 
 To check it in about a minute:
 
