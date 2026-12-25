@@ -1,0 +1,239 @@
+"""Independent checks of the cheap ingredients of the lower bound.
+
+1. Prop. 2: rank S_z = 2m for every z != 0 (m = 2..6, and also the GF(8) modulus x^3+x^2+1).
+2. Theorem 1 on the 17-, 29- and 39-term decompositions: the row code has dimension 3m, even weights,
+   distance >= 2m+2, it is self-orthogonal, and |Y_z| >= rank S_z + 2 for every z != 0.
+3. Delsarte LP, m = 2..10: own exact rational certificates, and the published ones, that no even code of
+   length (table value) - 1 with 2^(3m) words and distance >= 2m+2 exists; in floating point the LP cannot
+   exclude the table value itself.
+4. The MRRW constant 8.18.
+5. The symmetry group of Tr(abc) on F_2^9: order 882, it maps decompositions to decompositions, and its orbits
+   on nonzero vectors have sizes 21, 49, 147, 147, 147.
+"""
+import itertools
+import json
+from fractions import Fraction
+from math import comb, log2, sqrt
+
+import numpy as np
+from scipy.optimize import brentq, linprog
+
+from check_upper_bounds import DATA, bits, gf_mul, load, monomials, signature_tensor
+
+TABLE = {2: 14, 3: 21, 4: 29, 5: 36, 6: 44, 7: 51, 8: 59, 9: 67, 10: 74}   # "this bound" row of the preprint
+
+
+def slice_ranks(m, poly=None):
+    """rank over F_2 of S_z = sum_v z_v S[v] for every z (array index = z), by elimination on row bitmasks."""
+    n = 3 * m
+    rows = signature_tensor(m, poly) @ (1 << np.arange(n))      # rows[v, u] = bitmask of S[v, u, :]
+    R = np.zeros((1, n), dtype=np.int64)
+    for v in range(n):
+        R = np.concatenate([R, R ^ rows[v]])
+    rank = np.zeros(len(R), dtype=np.int64)
+    for col in range(n):
+        has = (R >> col) & 1
+        found = has.max(axis=1)
+        pivot = R[np.arange(len(R)), has.argmax(axis=1)] * found
+        R = np.where(has == 1, R ^ pivot[:, None], R)            # also clears the pivot row itself
+        rank += found
+    return rank
+
+
+def code_weights(Y, n):
+    """Weight of the codeword z^T Y for every z, i.e. |Y_z| = #{y in Y : z.y = 1}."""
+    z = np.arange(2 ** n)
+    return sum(np.bitwise_count(z & y) % 2 for y in Y)
+
+
+def krawtchouk(k, i, n):
+    return sum((-1) ** j * comb(i, j) * comb(n - i, k - j) for j in range(k + 1))
+
+
+def delsarte_certificate(n, m):
+    """Dual LP: beta_k >= 0, sum_k beta_k K_k(i)/C(n,k) <= -1 for even i >= 2m+2. Then |code| <= 1 + sum beta.
+    Solved in floating point, rounded to rationals, rescaled so that the constraints hold exactly."""
+    W = range(2 * m + 2, n + 1, 2)
+    M = [[krawtchouk(k, i, n) / comb(n, k) for k in range(1, n + 1)] for i in W]
+    res = linprog(np.ones(n), A_ub=M, b_ub=-np.ones(len(M)), bounds=(0, None), method="highs")
+    beta = [Fraction(max(b, 0)).limit_denominator(10 ** 12) for b in res.x]
+    worst = max(sum(b * Fraction(krawtchouk(k, i, n), comb(n, k)) for k, b in enumerate(beta, 1)) for i in W)
+    assert worst < 0
+    return 1 + sum(beta) / -worst                               # exact upper bound on the number of words
+
+
+def published_certificate_ok(cert, m):
+    """data/delsarte_certificates.json: coefficient k is beta_k C(n, k). Check beta >= 0, f(i) <= 0 on even
+    i >= 2m+2 for f = 1 + sum_k beta_k K_k, and f(0) = 1 + sum_k beta_k C(n, k) < 2^(3m). All exact."""
+    coef = [Fraction(v) for v in cert["coeffs_b_i_times_binom"]]
+    n = len(coef) - 1
+    f = lambda i: 1 + sum(coef[k] / comb(n, k) * krawtchouk(k, i, n) for k in range(1, n + 1))
+    return (coef[0] == 0 and min(coef) >= 0 and all(f(i) <= 0 for i in range(2 * m + 2, n + 1, 2))
+            and 1 + sum(coef) < 2 ** (3 * m) and cert["n_ruled_out"] == n == cert["tau_lower_bound"] - 1)
+
+
+def delsarte_lp_value(n, m):
+    """Floating-point LP maximum of the number of words of an even code of length n and distance >= 2m+2."""
+    W = list(range(2 * m + 2, n + 1, 2))
+    M = [[-krawtchouk(k, i, n) / comb(n, k) for i in W] for k in range(1, n + 1)]
+    res = linprog(-np.ones(len(W)), A_ub=M, b_ub=np.ones(n), bounds=(0, None), method="highs")
+    return 1 - res.fun
+
+
+def trace(u, m):
+    """Absolute trace u + u^2 + ... + u^(2^(m-1)) of GF(2^m), an element of {0, 1}."""
+    t = s = u
+    for _ in range(m - 1):
+        s = gf_mul(s, s, m)
+        t ^= s
+    assert t in (0, 1)
+    return t
+
+
+def trace_form(m):
+    """Monomials of P(a, b, c) = Tr(abc) on F_2^(3m) (same variable order as the data files)."""
+    return [(i, m + j, 2 * m + k) for i, j, k in itertools.product(range(m), repeat=3)
+            if trace(gf_mul(gf_mul(1 << i, 1 << j, m), 1 << k, m), m)]
+
+
+def tensor_of(monos, n):
+    S = np.zeros((n,) * 3, dtype=np.int64)
+    for mono in monos:
+        for p in itertools.permutations(mono):
+            S[p] = 1
+    return S
+
+
+def apply(g, x):
+    """Image of the vector x under the linear map g (g[v] = image of the unit vector e_v)."""
+    r = 0
+    for v, col in enumerate(g):
+        if x >> v & 1:
+            r ^= col
+    return r
+
+
+def transpose(g):
+    return tuple(sum((g[v] >> w & 1) << v for v in range(len(g))) for w in range(len(g)))
+
+
+def symmetry_group(m):
+    """Group generated by (a,b,c) -> (la, mb, (lm)^-1 c), Frobenius and permutations of a, b, c."""
+    q, n = 2 ** m, 3 * m
+    inv = {u: next(w for w in range(1, q) if gf_mul(u, w, m) == 1) for u in range(1, q)}
+    mult = lambda lam: [gf_mul(lam, 1 << i, m) for i in range(m)]
+    blocks = lambda A, B, C: tuple(col << m * r for r, X in enumerate((A, B, C)) for col in X)
+    gens = [blocks(mult(l), mult(u), mult(inv[gf_mul(l, u, m)])) for l in range(1, q) for u in range(1, q)]
+    frob = [gf_mul(1 << i, 1 << i, m) for i in range(m)]
+    gens.append(blocks(frob, frob, frob))
+    perms = itertools.permutations(range(3))
+    gens += [tuple(1 << m * p[r] + i for r in range(3) for i in range(m)) for p in perms]
+    one = tuple(1 << v for v in range(n))
+    group, frontier = {one}, [one]
+    while frontier:
+        products = {tuple(apply(h, c) for c in g) for g in frontier for h in gens}
+        frontier = [k for k in products if k not in group]
+        group.update(frontier)
+    return sorted(group)
+
+
+def orbits(maps, n):
+    """Orbits on nonzero vectors, sorted by (size, smallest element)."""
+    seen, result = set(), []
+    for y in range(1, 2 ** n):
+        if y not in seen:
+            orbit = sorted({apply(g, y) for g in maps})
+            seen.update(orbit)
+            result.append(orbit)
+    return sorted(result, key=lambda o: (len(o), o[0]))
+
+
+def vector_orbits(m):
+    """Orbits of the group acting on decompositions of Tr(abc) (y -> g^T y), and the group itself."""
+    GT = [transpose(g) for g in symmetry_group(m)]
+    return orbits(GT, 3 * m), GT
+
+
+def trace_change(m):
+    """Linear map Phi = diag(1, 1, T^-1) with C(x) = P(Phi x) for all x (T = trace form matrix), checked."""
+    n = 3 * m
+    T = [[trace(gf_mul(1 << i, 1 << j, m), m) for j in range(m)] for i in range(m)]
+    Tinv = next(cols for cols in itertools.product(range(2 ** m), repeat=m)
+                if all(sum(T[r][s] * (cols[c] >> s & 1) for s in range(m)) % 2 == (r == c)
+                       for r in range(m) for c in range(m)))
+    phi = tuple(1 << v for v in range(2 * m)) + tuple(c << 2 * m for c in Tinv)
+    C = lambda x: sum((x >> u) & (x >> v) & (x >> w) & 1 for u, v, w in monomials(m)) % 2
+    P = lambda x: sum((x >> u) & (x >> v) & (x >> w) & 1 for u, v, w in trace_form(m)) % 2
+    assert all(C(x) == P(apply(phi, x)) for x in range(2 ** n))
+    return phi
+
+
+def to_trace_form(Y, m):
+    """Map a decomposition of C(a,b,c) = c.(ab) to one of Tr(abc): Y -> Phi^-T Y."""
+    phiT = transpose(trace_change(m))
+    back = {apply(phiT, y): y for y in range(2 ** (3 * m))}
+    return [back[y] for y in Y]
+
+
+def triple_sum(Y, n=9):
+    B = bits(Y, n)
+    return np.einsum("ta,tb,tc->abc", B, B, B) % 2
+
+
+def main():
+    ok = True
+    print("1. slice ranks (rank: number of z != 0)")
+    for m, poly in [(2, None), (3, None), (3, 0b1101), (4, None), (5, None), (6, None)]:
+        values, counts = np.unique(slice_ranks(m, poly)[1:], return_counts=True)
+        ok &= list(values) == [2 * m]
+        name = bin(poly)[2:] if poly else "default"
+        print(f"   m = {m}, modulus {name}: {dict(zip(values.tolist(), counts.tolist()))}")
+
+    print("2. codes of the decompositions")
+    for m in (2, 3, 4):
+        Y, n = load(m), 3 * m
+        w = code_weights(Y, n)[1:]
+        r = slice_ranks(m)[1:]
+        B = bits(Y, n)
+        good = [w.min() > 0, (w % 2 == 0).all(), w.min() >= 2 * m + 2, ((B.T @ B) % 2 == 0).all(),
+                (w >= r + 2).all()]
+        ok &= all(good)
+        print(f"   m = {m}, length {len(Y)}: dimension {n} {good[0]}, even {good[1]}, min distance {w.min()} "
+              f">= {2 * m + 2} {good[2]}, self-orthogonal {good[3]}, |Y_z| >= rank S_z + 2 {good[4]}")
+
+    print("3. Delsarte LP (even codes, 2^(3m) words, distance >= 2m+2)")
+    published = json.loads((DATA / "delsarte_certificates.json").read_text())
+    for m, bound in TABLE.items():
+        excluded = delsarte_certificate(bound - 1, m)
+        lp = delsarte_lp_value(bound, m)
+        pub = published_certificate_ok(published[str(m)], m) and published[str(m)]["tau_lower_bound"] == bound
+        ok &= excluded < 2 ** (3 * m) and lp >= 2 ** (3 * m) * (1 - 1e-9) and pub
+        print(f"   m = {m:2d}: length {bound - 1} has at most {float(excluded):10.2f} < {2 ** (3 * m)} words "
+              f"(own exact certificate); published certificate valid: {pub}; LP value at length {bound}: "
+              f"{lp:.4g}")
+
+    f = lambda d: 1.5 * d - (lambda p: -p * log2(p) - (1 - p) * log2(1 - p))(0.5 - sqrt(d * (1 - d)))
+    delta = brentq(f, 1e-3, 0.49)
+    print(f"4. MRRW: R = 1.5 delta meets H2(1/2 - sqrt(delta(1 - delta))) at delta = {delta:.5f}, "
+          f"tau/m >= {2 / delta:.3f}")
+    ok &= abs(2 / delta - 8.18) < 0.005
+
+    print("5. symmetry group of Tr(abc)")
+    G = symmetry_group(3)
+    orbs, GT = vector_orbits(3)
+    P = tensor_of(trace_form(3), 9)
+    Mt = [bits(list(g), 9).T for g in GT]                       # matrix of y -> g^T y
+    preserves = all(np.array_equal(np.einsum("ia,jb,kc,abc->ijk", M, M, M, P) % 2, P) for M in Mt)
+    Yp = to_trace_form(load(3), 3)
+    images = all(np.array_equal(triple_sum([apply(g, y) for y in Yp]), P) for g in GT)
+    sizes = [len(o) for o in orbs]
+    ok &= len(G) == 882 and preserves and images and sizes == [21, 49, 147, 147, 147]
+    print(f"   order {len(G)}; every g^T preserves the tensor: {preserves}; the 29-term solution, mapped to "
+          "Tr(abc), "
+          f"stays a solution under all of them: {images}; orbit sizes {sizes}")
+    print("ALL OK" if ok else "FAILED")
+    return ok
+
+
+if __name__ == "__main__":
+    raise SystemExit(0 if main() else 1)

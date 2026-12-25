@@ -1,0 +1,22 @@
+{
+  "title": "AI open problems: small open problems attacked with AI tools, with results you can check",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Sanz, Rodrigo M."
+    }
+  ],
+  "description": "Small, precise open problems attacked with the help of AI tools. Each result comes with explicit objects for the upper bounds, certificates for the lower bounds and scripts that check them. Problem 1 (gf8-tcount): the GF(8) multiplier needs exactly 29 T gates in the gadget-free phase-polynomial model. The lower bound combines a Delsarte linear-programming bound with an exhaustive SAT search whose UNSAT answers carry DRAT proofs checked by drat-trim. Not peer reviewed.",
+  "license": "MIT",
+  "keywords": [
+    "open problems",
+    "computer-assisted proof",
+    "T-count",
+    "finite field multiplication",
+    "Waring rank",
+    "SAT",
+    "DRAT",
+    "Delsarte bound"
+  ],
+  "version": "1.0.0"
+}

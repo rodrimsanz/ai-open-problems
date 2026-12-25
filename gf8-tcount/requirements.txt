@@ -1,0 +1,4 @@
+numpy>=1.26
+scipy>=1.11          # HiGHS LP (Farkas vectors are re-checked in exact arithmetic)
+python-sat>=1.8.dev  # CaDiCaL 1.5.3 ('cadical153') with DRAT proof output; Glucose for the basis change of script 09
+# pycryptosat>=5.11  only for supplementary/first_run (the first, uncertified run); not needed for any check

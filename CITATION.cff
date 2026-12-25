@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use these results, please cite this repository and the preprint of the problem that you use."
+title: "AI open problems: small open problems attacked with AI tools, with results you can check"
+type: software
+authors:
+  - family-names: Sanz
+    given-names: Rodrigo M.
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/rodrimsanz/ai-open-problems"
+keywords: [open problems, computer-assisted proof, T-count, finite field multiplication, Waring rank, SAT, DRAT, Delsarte bound]
+references:
+  - type: article
+    title: "The optimal phase-polynomial T-count of multiplication in GF(8) is 29"
+    authors:
+      - family-names: Sanz
+        given-names: Rodrigo M.
+    year: 2026
+    status: preprint
+    url: "https://github.com/rodrimsanz/ai-open-problems/tree/main/gf8-tcount"
